@@ -3,9 +3,13 @@
 # Saftimize — Optimize your energy usage
 
 Batch data pipeline for the HSLU Data Engineering module (DENG HS26).
-It collects Swiss electricity load and price data, stores it raw and curated, and serves it to a dashboard that shows when power is likely to get expensive.
+It collects Swiss electricity load and prices and Zug weather, preserves the raw responses, and publishes hourly data for analysis.
 
-> Status: local midterm implementation includes raw ingestion, hourly electricity transformation, and a daily Dagster job in Docker Compose. Cloud infrastructure, dashboard, and forecasting remain future work. See validation limitations below.
+> Final milestone: the cloud pipeline and Terraform are implemented in this repository. Local tests and configuration checks passed; a live GCP deployment and scheduled run have not been verified. The dashboard and forecasting remain future work.
+
+**Start here for the final submission:** [Cloud runbook](docs/cloud-runbook.md) (Terraform, credentials, Dagster, reruns, verification SQL) and [final architecture](docs/final-architecture.md). The setup and verification sections below cover the separate PostgreSQL midterm path.
+
+Final handover: submit the GitHub repository URL, team/name details, and the exact assessed commit hash or tag through ILIAS by **10 December 2026, 20:00 Europe/Zurich**. Verify instructor and assigned peer access before submitting.
 
 ## Problem and user
 
@@ -28,15 +32,14 @@ Open-Meteo provides hourly modelled weather for Zug as a secondary source to exp
 
 ## Architecture
 
-See [docs/architecture.md](docs/architecture.md).
+See [final architecture](docs/final-architecture.md) and the [midterm architecture snapshot](docs/architecture.md).
 
 Short version:
 
-1. Orchestrator triggers a daily batch ingestion from the ENTSO-E API
-2. Raw responses land in storage (local Postgres first, Google Cloud Storage in the final version)
-3. Transformations resolve electricity revisions, align intervals, and join hourly load and prices (weather remains raw for now)
-4. Curated tables are served from PostgreSQL (midterm) and BigQuery (final)
-5. Everything runs in Docker Compose locally, cloud resources come from Terraform
+1. Dagster triggers a batch for ENTSO-E load and prices and Open-Meteo weather.
+2. Source bytes go directly to Google Cloud Storage; the cloud path does not use PostgreSQL.
+3. Transformation reads from GCS, resolves electricity revisions, aligns hours, and validates weather.
+4. Two curated hourly tables are published atomically in BigQuery. Terraform provisions the bucket, dataset, and tables.
 
 ## Repository structure
 
@@ -46,6 +49,8 @@ Short version:
 | `src/ingest/` | Source modules, raw storage, hourly transformation, Dagster definitions and CLIs |
 | `tests/` | Ingestion, transformation and orchestration tests; opt-in PostgreSQL integration tests |
 | `compose.yaml` | PostgreSQL, Dagster code server, webserver, daemon and manual pipeline |
+| `compose.cloud.yaml` | Separate Dagster runner for GCS and BigQuery |
+| `infra/` | Terraform for the lake, dataset and BigQuery tables |
 | `docker/` | Persistent Dagster instance and code-location configuration |
 
 ## Plan
@@ -58,7 +63,7 @@ See [docs/backlog.md](docs/backlog.md).
 | Midterm | repo due 22 Oct 2026 | Local pipeline: ingestion, Postgres, Docker Compose, orchestrator, one transformation |
 | Final | repo due 10 Dec 2026 | Cloud pipeline with Terraform, GCS, BigQuery, data quality checks |
 
-## Setup
+## Local PostgreSQL setup (midterm path)
 
 Requirements: **uv**, Python 3.13+ (uv can download it), and Docker Desktop running Linux containers. Commands below are PowerShell, run from the repository root.
 
@@ -167,7 +172,7 @@ docker compose exec postgres psql -U saftimize -d saftimize -c "SELECT count(*),
 docker compose logs --tail 100 dagster-daemon dagster-code
 ```
 
-Open-Meteo remains an optional raw-only ingestion command, not a dependency of the assessed electricity job. Terraform, GCS, BigQuery and curated weather are final-milestone work.
+In the local PostgreSQL path, Open-Meteo remains an optional raw-only command. The separate [cloud job](docs/cloud-runbook.md) ingests and curates weather.
 
 ## Known limitations (so far)
 

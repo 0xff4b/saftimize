@@ -139,9 +139,12 @@ def _parse_value(value: str, field_name: str) -> float:
     if not value:
         raise IngestionError(f"ENTSO-E response is missing {field_name}.")
     try:
-        return float(value)
+        number = float(value)
     except ValueError:
         raise IngestionError(f"ENTSO-E response has invalid {field_name}.") from None
+    if not math.isfinite(number):
+        raise IngestionError(f"ENTSO-E response has non-finite {field_name}.")
+    return number
 
 
 def _parse_resolution(value: str) -> timedelta:
@@ -481,6 +484,13 @@ def _load_responses(connection: psycopg.Connection, start: datetime, end: dateti
     ]
 
 
+def build_energy_rows(responses: Iterable[_StoredResponse], start: datetime, end: datetime) -> list[_HourlyRow]:
+    intervals_by_source = _collect_intervals_by_source(responses)
+    load = _resolve_intervals(intervals_by_source.get("entsoe_load", ()), start, end, label="load")
+    price = _resolve_intervals(intervals_by_source.get("entsoe_price", ()), start, end, label="price")
+    return _build_hour_rows(load, price, start, end)
+
+
 def transform(connection: psycopg.Connection, start: date, end: date) -> int:
     if start >= end:
         raise ValueError("start must be before end (end is exclusive)")
@@ -489,10 +499,7 @@ def transform(connection: psycopg.Connection, start: date, end: date) -> int:
     with connection.transaction():
         connection.execute(_CURATED_SQL)
         responses = _load_responses(connection, start_utc, end_utc)
-        intervals_by_source = _collect_intervals_by_source(responses)
-        load_intervals = _resolve_intervals(intervals_by_source.get("entsoe_load", ()), start_utc, end_utc, label="load")
-        price_intervals = _resolve_intervals(intervals_by_source.get("entsoe_price", ()), start_utc, end_utc, label="price")
-        rows = _build_hour_rows(load_intervals, price_intervals, start_utc, end_utc)
+        rows = build_energy_rows(responses, start_utc, end_utc)
         connection.execute(
             "DELETE FROM curated.hourly_energy WHERE area = %s AND hour_utc >= %s AND hour_utc < %s",
             (SWISS_AREA, start_utc, end_utc),

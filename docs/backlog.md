@@ -33,14 +33,17 @@ Implementation progress: the manually triggered Docker end-to-end Dagster job pa
 
 ## Final (repo due Thursday 10 Dec 2026, 20:00)
 
-- [ ] Terraform for GCS bucket and BigQuery dataset
-- [ ] Ingestion writes straight to GCS, no local staging in the production path
-- [ ] Transformations read from the lake and write curated BigQuery tables
-- [ ] Analytical model with stated grain per table, partitioning and clustering reasoning
-- [ ] Data-quality checks, failure handling, safe reruns
-- [ ] Weather source added
-- [ ] Verification queries and known limitations documented
-- [ ] Final architecture and its evolution from v0.1
+- [x] Terraform for GCS bucket and BigQuery dataset
+- [x] Ingestion writes straight to GCS, no local staging in the production path
+- [x] Transformations read from the lake and write curated BigQuery tables
+- [x] Analytical model with stated grain per table, partitioning and clustering reasoning
+- [x] Data-quality checks, failure handling, safe reruns
+- [x] Weather source added to the cloud job
+- [x] Verification queries and known limitations documented
+- [x] Final architecture and its evolution from v0.1
+- [ ] Apply Terraform in the real GCP project, execute and rerun the cloud job, and record verification results
+- [ ] Verify automatic schedule firing and clean-clone reproduction
+- [ ] Push the assessed commit, confirm reviewer access, and submit the final document in ILIAS
 
 ## Stretch (only if time is left)
 

@@ -1,0 +1,57 @@
+x-dagster: &dagster
+  build: .
+  image: saftimize:local
+  environment:
+    DAGSTER_HOME: /var/dagster
+  volumes:
+    - cloud_dagster_data:/var/dagster
+
+services:
+  dagster-init:
+    <<: *dagster
+    command: ["sh", "-c", "cp /etc/saftimize/dagster.yaml /var/dagster/dagster.yaml && dagster instance migrate"]
+
+  dagster-code:
+    <<: *dagster
+    command: ["dagster", "api", "grpc", "-h", "0.0.0.0", "-p", "4000", "-m", "ingest.cloud_definitions"]
+    environment:
+      DAGSTER_HOME: /var/dagster
+      ENTSOE_API_KEY: ${ENTSOE_API_KEY:?Set ENTSOE_API_KEY in .env.cloud}
+      GCP_PROJECT: ${GCP_PROJECT:?Set GCP_PROJECT in .env.cloud}
+      GCS_RAW_BUCKET: ${GCS_RAW_BUCKET:?Set GCS_RAW_BUCKET in .env.cloud}
+      BQ_DATASET: ${BQ_DATASET:-saftimize_curated}
+      BQ_LOCATION: ${BQ_LOCATION:-EU}
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/gcp_adc
+    secrets:
+      - gcp_adc
+    depends_on:
+      dagster-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "dagster", "api", "grpc-health-check", "-p", "4000"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  dagster-webserver:
+    <<: *dagster
+    command: ["dagster-webserver", "-h", "0.0.0.0", "-p", "3000", "-w", "/app/workspace.yaml"]
+    ports:
+      - "127.0.0.1:${CLOUD_DAGSTER_PORT:-3001}:3000"
+    depends_on:
+      dagster-code:
+        condition: service_healthy
+
+  dagster-daemon:
+    <<: *dagster
+    command: ["dagster-daemon", "run", "-w", "/app/workspace.yaml"]
+    depends_on:
+      dagster-code:
+        condition: service_healthy
+
+volumes:
+  cloud_dagster_data:
+
+secrets:
+  gcp_adc:
+    file: ${GCP_ADC_FILE:?Set GCP_ADC_FILE to an absolute path to an ADC file outside the repository}
